@@ -1,0 +1,39 @@
+name: Build lk2nd (gto/gtowifi)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cai cong cu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi device-tree-compiler libfdt-dev python3-libfdt
+
+      - name: Lay lk2nd va ap ban va microSD
+        run: |
+          git clone https://github.com/msm8916-mainline/lk2nd "$RUNNER_TEMP/lk2nd"
+          git -C "$RUNNER_TEMP/lk2nd" apply --verbose "$GITHUB_WORKSPACE/lk/cheip-sd.patch"
+
+      - name: Build
+        run: make -C "$RUNNER_TEMP/lk2nd" -j"$(nproc)" TOOLCHAIN_PREFIX=arm-none-eabi- lk2nd-msm8952
+
+      - name: Gom ket qua
+        run: |
+          mkdir out
+          cp "$RUNNER_TEMP/lk2nd/build-lk2nd-msm8952/lk2nd.img" out/
+          grep -rn -B8 -A20 gtowifi "$RUNNER_TEMP/lk2nd/lk2nd/device/dts/msm8952" > out/dts-gtowifi.txt || echo "Khong thay gtowifi" > out/dts-gtowifi.txt
+          git -C "$RUNNER_TEMP/lk2nd" rev-parse HEAD > out/lk2nd-commit.txt
+          (cd out && sha256sum lk2nd.img > SHA256.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lk2nd-gtowifi
+          path: out/
