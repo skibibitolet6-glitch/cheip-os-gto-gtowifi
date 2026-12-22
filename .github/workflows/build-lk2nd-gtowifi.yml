@@ -22,6 +22,12 @@ jobs:
           git clone https://github.com/msm8916-mainline/lk2nd "$RUNNER_TEMP/lk2nd"
           git -C "$RUNNER_TEMP/lk2nd" apply --verbose "$GITHUB_WORKSPACE/lk/cheip-sd.patch"
 
+      - name: Nhan them T295
+        run: |
+          f="$RUNNER_TEMP/lk2nd/lk2nd/device/dts/msm8952/sdm429-samsung-gtowifi.dts"
+          sed -i 's/"T290\*"/"T29*"/' "$f"
+          grep -F '"T29*"' "$f"
+          
       - name: Build
         run: make -C "$RUNNER_TEMP/lk2nd" -j"$(nproc)" TOOLCHAIN_PREFIX=arm-none-eabi- lk2nd-msm8952
 
