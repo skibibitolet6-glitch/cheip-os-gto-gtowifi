@@ -27,19 +27,39 @@ jobs:
           f="$RUNNER_TEMP/lk2nd/lk2nd/device/dts/msm8952/sdm429-samsung-gtowifi.dts"
           sed -i 's/"T290\*"/"T29*"/' "$f"
           grep -F '"T29*"' "$f"
-          
+
       - name: Build
         run: make -C "$RUNNER_TEMP/lk2nd" -j"$(nproc)" TOOLCHAIN_PREFIX=arm-none-eabi- lk2nd-msm8952
 
-      - name: Gom ket qua
+      - name: Goi theo kieu Samsung
         run: |
           mkdir out
           cp "$RUNNER_TEMP/lk2nd/build-lk2nd-msm8952/lk2nd.img" out/
-          grep -rn -B8 -A20 gtowifi "$RUNNER_TEMP/lk2nd/lk2nd/device/dts/msm8952" > out/dts-gtowifi.txt || echo "Khong thay gtowifi" > out/dts-gtowifi.txt
+          python3 - <<'EOF'
+          import tarfile
+          PART = 64 * 1024 * 1024  # co phan vung boot
+          data = open("out/lk2nd.img", "rb").read()
+          assert data[:8] == b"ANDROID!", "khong phai anh boot"
+          assert b"SignerVer02" not in data, "da co SignerVer02"
+          if not data.endswith(b"SEANDROIDENFORCE"):
+              data += b"SEANDROIDENFORCE"
+          data += b"SignerVer02".ljust(512, b"\0")
+          footer = (b"AVBf" + (1).to_bytes(4, "big") + (0).to_bytes(4, "big")
+                    + len(data).to_bytes(8, "big")).ljust(64, b"\0")
+          img = data.ljust(PART - 64, b"\0") + footer
+          assert len(img) == PART
+          open("out/boot.img", "wb").write(img)
+          with tarfile.open("out/lk2nd.tar", "w", format=tarfile.USTAR_FORMAT) as t:
+              t.add("out/boot.img", arcname="boot.img")
+          EOF
+
+      - name: Gom ket qua
+        run: |
+          grep -rn -B8 -A20 gtowifi "$RUNNER_TEMP/lk2nd/lk2nd/device/dts/msm8952" > out/dts-gtowifi.txt
           git -C "$RUNNER_TEMP/lk2nd" rev-parse HEAD > out/lk2nd-commit.txt
-          (cd out && sha256sum lk2nd.img > SHA256.txt)
+          (cd out && sha256sum lk2nd.img boot.img lk2nd.tar > SHA256.txt && rm boot.img && cat SHA256.txt)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lk2nd-gtowifi
+          name: lk2nd-samsung
           path: out/
